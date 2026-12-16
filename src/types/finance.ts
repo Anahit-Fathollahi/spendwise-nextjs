@@ -36,3 +36,9 @@ export interface Transaction {
 export type TransactionInput = Omit<Transaction, "id" | "createdAt">;
 
 export type BudgetMap = Record<ExpenseCategory, number>;
+
+export interface FinanceData {
+  transactions: Transaction[];
+  budgets: BudgetMap;
+  currency: CurrencyCode;
+}

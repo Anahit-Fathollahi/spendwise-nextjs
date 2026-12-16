@@ -1,13 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import {
-  ArrowUpRight, ChartNoAxesCombined, ChevronDown, LayoutDashboard,
+  ArrowUpRight, ChartNoAxesCombined, ChevronDown, LayoutDashboard, LogOut,
   Menu, Moon, Plus, Settings, Sun, Wallet, X, PiggyBank, ArrowLeftRight,
 } from "lucide-react";
-import { useFinanceStore } from "@/stores/finance-store";
+import type { AuthUser } from "@/types/auth";
+import { flushFinanceSync, useFinanceStore } from "@/stores/finance-store";
 import { TransactionDialog } from "@/components/transaction-dialog";
 
 const navigation = [
@@ -23,29 +24,39 @@ const pageTitles: Record<string, { title: string; subtitle: string }> = {
   "/settings": { title: "Settings", subtitle: "Make Spendwise feel like yours." },
 };
 
-export function AppShell({ children }: { children: ReactNode }) {
+export function AppShell({ children, user }: { children: ReactNode; user: AuthUser }) {
   const pathname = usePathname();
+  const router = useRouter();
   const theme = useFinanceStore((state) => state.theme);
-  const hasHydrated = useFinanceStore((state) => state.hasHydrated);
   const setTheme = useFinanceStore((state) => state.setTheme);
+  const syncStatus = useFinanceStore((state) => state.syncStatus);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
-
-  useEffect(() => {
-    document.documentElement.classList.toggle("dark", theme === "dark");
-  }, [theme]);
+  const initial = (user.name.trim().slice(0, 1) || user.email.slice(0, 1) || "S").toUpperCase();
 
   useEffect(() => setMobileOpen(false), [pathname]);
+  useEffect(() => setProfileOpen(false), [pathname]);
 
-  if (!hasHydrated) {
-    return (
-      <div className="loading-screen">
-        <div className="loading-mark"><Wallet size={23} /></div>
-        <div className="loading-name">spendwise</div>
-        <div className="loading-line" />
-      </div>
-    );
+  async function signOut() {
+    setSigningOut(true);
+    try {
+      await flushFinanceSync();
+      await fetch("/api/auth/logout", { method: "POST" });
+      useFinanceStore.getState().reset();
+      router.replace("/login");
+      router.refresh();
+    } finally {
+      setSigningOut(false);
+    }
   }
+
+  const syncLabel = syncStatus === "saving"
+    ? "Saving changes..."
+    : syncStatus === "error"
+      ? "Couldn't save your changes"
+      : "Synced with your account";
 
   const page = pageTitles[pathname] ?? pageTitles["/"];
 
@@ -59,8 +70,8 @@ export function AppShell({ children }: { children: ReactNode }) {
           <button className="mobile-close icon-button" aria-label="Close menu" onClick={() => setMobileOpen(false)}><X size={19} /></button>
         </div>
         <div className="workspace-switcher">
-          <div className="workspace-avatar">A</div>
-          <div className="workspace-copy"><strong>Personal space</strong><span>Free plan</span></div>
+          <div className="workspace-avatar">{initial}</div>
+          <div className="workspace-copy"><strong title={user.name}>{user.name}</strong><span title={user.email}>{user.email}</span></div>
           <ChevronDown size={16} className="muted-icon" />
         </div>
         <div className="nav-caption">WORKSPACE</div>
@@ -86,7 +97,13 @@ export function AppShell({ children }: { children: ReactNode }) {
           <Link className={`nav-link ${pathname === "/settings" ? "nav-link-active" : ""}`} href="/settings">
             <Settings size={18} /><span>Settings</span>
           </Link>
-          <div className="sidebar-footer"><span className="online-dot" /> All data saved on this device</div>
+          <button className="nav-link sidebar-signout" onClick={signOut} disabled={signingOut}>
+            <LogOut size={18} /><span>{signingOut ? "Signing out..." : "Sign out"}</span>
+          </button>
+          <div className="sidebar-footer">
+            <span className={`online-dot ${syncStatus === "error" ? "online-dot-error" : ""}`} /> {syncLabel}
+            {syncStatus === "error" ? <button className="sync-retry" onClick={() => { void flushFinanceSync(); }}>Retry</button> : null}
+          </div>
         </div>
       </aside>
 
@@ -101,7 +118,19 @@ export function AppShell({ children }: { children: ReactNode }) {
               {theme === "light" ? <Moon size={18} /> : <Sun size={18} />}
             </button>
             <button className="button button-primary top-add" onClick={() => setDialogOpen(true)}><Plus size={17} /> Add transaction</button>
-            <div className="profile-avatar" title="Personal account">A</div>
+            <div className="profile-menu">
+              <button className="profile-avatar profile-trigger" onClick={() => setProfileOpen((open) => !open)} aria-haspopup="menu" aria-expanded={profileOpen} title={`${user.name} — account menu`}>{initial}</button>
+              {profileOpen ? (
+                <>
+                  <button className="profile-scrim" aria-label="Close account menu" onClick={() => setProfileOpen(false)} />
+                  <div className="profile-dropdown" role="menu">
+                    <div className="profile-dropdown-head"><strong>{user.name}</strong><span>{user.email}</span></div>
+                    <Link href="/settings" className="profile-menu-item" role="menuitem" onClick={() => setProfileOpen(false)}><Settings size={15} /> Settings</Link>
+                    <button className="profile-menu-item profile-menu-danger" role="menuitem" onClick={signOut} disabled={signingOut}><LogOut size={15} /> {signingOut ? "Signing out..." : "Sign out"}</button>
+                  </div>
+                </>
+              ) : null}
+            </div>
           </div>
         </header>
         <div className="page-content">{children}</div>

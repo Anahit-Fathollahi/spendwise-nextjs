@@ -15,6 +15,7 @@ import { TransactionDialog } from "@/components/transaction-dialog";
 export default function DashboardPage() {
   const transactions = useFinanceStore((state) => state.transactions);
   const currency = useFinanceStore((state) => state.currency);
+  const user = useFinanceStore((state) => state.user);
   const [dialogOpen, setDialogOpen] = useState(false);
   const today = new Date();
   const month = monthKey(today);
@@ -24,10 +25,11 @@ export default function DashboardPage() {
   const recent = [...transactions].sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt)).slice(0, 5);
   const hour = today.getHours();
   const greeting = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
+  const firstName = user?.name.trim().split(/\s+/)[0] || "there";
 
   return (
     <div className="dashboard-page">
-      <section className="welcome-row"><div><div className="welcome-eyebrow"><Sparkles size={14} /> YOUR FINANCIAL SNAPSHOT</div><h2>{greeting}, Alex <span>✦</span></h2><p>Here’s what’s happening with your money this month.</p></div><button className="button button-primary welcome-add" onClick={() => setDialogOpen(true)}><Plus size={17} /> Add transaction</button></section>
+      <section className="welcome-row"><div><div className="welcome-eyebrow"><Sparkles size={14} /> YOUR FINANCIAL SNAPSHOT</div><h2>{greeting}, {firstName} <span>✦</span></h2><p>Here’s what’s happening with your money this month.</p></div><button className="button button-primary welcome-add" onClick={() => setDialogOpen(true)}><Plus size={17} /> Add transaction</button></section>
       <section className="stats-grid" aria-label="Monthly financial summary">
         <StatCard label="Total balance" value={formatCurrency(balance, currency)} detail="Across all transactions" icon={Wallet} tone="green" footnote="All time" />
         <StatCard label="Income this month" value={formatCurrency(totals.income, currency)} detail="Money coming in" icon={ArrowDownLeft} tone="blue" footnote={monthLabel(month)} />
